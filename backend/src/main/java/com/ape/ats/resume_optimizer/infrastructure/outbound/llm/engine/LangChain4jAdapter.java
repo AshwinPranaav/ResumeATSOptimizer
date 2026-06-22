@@ -1,7 +1,8 @@
-package com.ape.ats.resume_optimizer.infrastructure.outbound.llm;
+package com.ape.ats.resume_optimizer.infrastructure.outbound.llm.engine;
 
 import com.ape.ats.resume_optimizer.application.ports.outbound.LlmClientPort;
 import com.ape.ats.resume_optimizer.domain.model.AtsReport;
+import com.ape.ats.resume_optimizer.infrastructure.outbound.llm.provider.LlmProviderFactory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.chat.request.ResponseFormatType;
@@ -16,16 +17,21 @@ import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.V;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Optional;
 
 @Component
-public class LangChain4jOllamaAdapter implements LlmClientPort {
+@ConditionalOnProperty(name = "ai.framework", havingValue = "langchain4j", matchIfMissing = true)
+public class LangChain4jAdapter implements LlmClientPort {
 
-    @Value("${ollama.base-url:http://localhost:11434}")
-    private String ollamaBaseUrl;
+    private final LlmProviderFactory llmFactory;
+
+    public LangChain4jAdapter(LlmProviderFactory llmFactory) {
+        this.llmFactory = llmFactory;
+    }
 
     /**
      * INTERNAL INTERFACE: LangChain4J uses this to construct the prompt and map the JSON.
@@ -62,18 +68,9 @@ public class LangChain4jOllamaAdapter implements LlmClientPort {
                     .required("atsScore", "missingKeywords", "formattingIssues", "actionableSuggestions", "optimizedResumeContent")
                     .build()
                 ).build();
-        
-        // 2. Build the dynamic connection to Ollama based on the user's model choice
-        ChatModel model = OllamaChatModel.builder()
-                .baseUrl(ollamaBaseUrl)
-                .modelName(modelName)
-                .temperature(0.3)
-                .responseFormat(ResponseFormat.builder()
-                        .type(ResponseFormatType.JSON)
-                        .jsonSchema(atsReportSchema)
-                        .build())
-                .timeout(Duration.ofMinutes(3))
-                .build();
+
+        // 2. Dynamically get the configured model from the Factory
+        ChatModel model = llmFactory.createModel(modelName, atsReportSchema);
 
         // 3. Create the proxy service using LangChain4J magic
         AtsExtractor extractor = AiServices.create(AtsExtractor.class, model);

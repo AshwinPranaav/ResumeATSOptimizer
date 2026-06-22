@@ -1,0 +1,30 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ats-rabbitmq
+    ports:
+      # AMQP protocol port (Spring Boot uses this to send/receive messages)
+      - "5672:5672"
+      # Management UI port (You use this to visually see your queues in a browser)
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+        
+  postgres:
+    image: postgres:15-alpine
+    container_name: ats-postgres
+    ports:
+      - "5431:5432"
+    environment:
+      POSTGRES_DB: ats_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  rabbitmq_data:
+  postgres_data:

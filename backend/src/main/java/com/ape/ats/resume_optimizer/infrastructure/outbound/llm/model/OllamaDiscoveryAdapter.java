@@ -1,8 +1,9 @@
-package com.ape.ats.resume_optimizer.infrastructure.outbound.llm;
+package com.ape.ats.resume_optimizer.infrastructure.outbound.llm.model;
 
 import com.ape.ats.resume_optimizer.application.ports.outbound.ModelDiscoveryPort;
 import com.ape.ats.resume_optimizer.domain.model.LlmModel;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @Component
+@ConditionalOnProperty(name = "llm.active-provider", havingValue = "ollama", matchIfMissing = true)
 public class OllamaDiscoveryAdapter implements ModelDiscoveryPort {
     
     private final RestClient restClient;

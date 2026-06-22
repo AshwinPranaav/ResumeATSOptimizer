@@ -6,6 +6,8 @@ import { ResumeUploader } from './components/ResumeUploader';
 import { AtsReportDisplay } from './components/AtsReportDisplay';
 import { downloadBase64File } from './utils/downloadUtils';
 
+type UiState = 'IDLE' | 'UPLOADING' | 'PROCESSING' | 'COMPLETED' | 'ERROR';
+
 function App() {
     // --- 1. Form State ---
     const [resumeFile, setResumeFile] = useState<File | null>(null);
@@ -16,7 +18,8 @@ function App() {
     const [targetFormat, setTargetFormat] = useState<"PDF" | "DOCX">("PDF");
 
     // --- 2. Execution State ---
-    const [isProcessing, setIsProcessing] = useState<boolean>(false);
+    // const [isProcessing, setIsProcessing] = useState<boolean>(false);
+    const [uiState, setUiState] = useState<UiState>('IDLE');
     const [error, setError] = useState<string | null>(null);
     const [result, setResult] = useState<OptimizeResponse | null>(null);
 
@@ -27,12 +30,13 @@ function App() {
             return;
         }
 
-        setIsProcessing(true);
+        // setIsProcessing(true);
+        setUiState('UPLOADING');
         setError(null);
         setResult(null);
 
         try {
-            const response = await AtsClient.optimizeResume({
+            const trackingId = await AtsClient.submitOptimizationJob({
                 resumeFile,
                 resumeText,
                 jobDescription,
@@ -40,13 +44,32 @@ function App() {
                 generateDocument,
                 targetFormat: generateDocument ? targetFormat : undefined
             });
-            setResult(response);
+            setUiState('PROCESSING');
+            pollStatus(trackingId);
         } catch (err: any) {
             console.error(err);
-            // Catch the 422 error from our Spring Boot GlobalExceptionHandler
-            setError(err.response?.data?.message || "An unexpected error occurred during optimization.");
-        } finally {
-            setIsProcessing(false);
+            setUiState('ERROR');
+            setError(err.response?.data?.message || "Failed to submit optimization request.");
+        }
+    };
+
+    const pollStatus = async (trackingId: string) => {
+        try {
+            const { status, data } = await AtsClient.checkJobStatus(trackingId);
+
+            if (status === 'COMPLETED' && data) {
+                // The AI finished! Show the results.
+                setResult(data);
+                setUiState('COMPLETED');
+            } else if (status === 'PROCESSING') {
+                // Still working... Wait 3 seconds and ask again.
+                setTimeout(() => pollStatus(trackingId), 3000);
+            }
+        } catch (err: any) {
+            console.error(err);
+            setUiState('ERROR');
+            // If the worker threw an exception, our Spring Boot API will return a 500 error, which falls into this catch block.
+            setError("The AI optimization failed or timed out. Please try again.");
         }
     };
 
@@ -61,8 +84,14 @@ function App() {
             <style>
                 {`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}
             </style>
-            <h3 style={{ color: '#007bff', marginTop: '15px' }}>Analyzing Resume...</h3>
-            <p style={{ color: '#666' }}>The AI is evaluating structural layout and matching keywords.</p>
+            <h3 style={{ color: '#007bff', marginTop: '15px' }}>
+                {uiState === 'UPLOADING' ? 'Uploading to Server...' : 'Analyzing Resume...'}
+            </h3>
+            <p style={{ color: '#666' }}>
+                {uiState === 'UPLOADING' 
+                    ? 'Transferring document data.' 
+                    : 'The AI is evaluating structural layout and matching keywords in the background.'}
+            </p>
         </div>
     );
 
@@ -110,7 +139,7 @@ function App() {
                 <div style={{ flex: 1 }}>
                     <label><strong>Job Description (Optional):</strong></label><br/>
                     <textarea 
-                        rows={13} // Slightly smaller to match the uploader height
+                        rows={13} 
                         style={{ width: '100%', boxSizing: 'border-box' }} 
                         value={jobDescription} 
                         onChange={(e) => setJobDescription(e.target.value)} 
@@ -120,31 +149,31 @@ function App() {
             </div>
 
             {/* --- Action Bar --- */}
-            {!isProcessing && (
+            {(uiState === 'IDLE' || uiState === 'COMPLETED' || uiState === 'ERROR') && (
                 <button 
                     onClick={handleOptimize} 
                     style={{ padding: '12px 24px', fontSize: '18px', backgroundColor: '#28a745', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', width: '100%', fontWeight: 'bold' }}
                 >
-                    🚀 Optimize Resume
+                    {uiState === 'COMPLETED' || uiState === 'ERROR' ? '🔄 Optimize Another' : '🚀 Optimize Resume'}
                 </button>
             )}
 
             {/* --- Loading State --- */}
-            {isProcessing && <LoadingSpinner />}
+            {(uiState === 'UPLOADING' || uiState === 'PROCESSING') && <LoadingSpinner />}
 
             {/* --- Error Display --- */}
-            {error && (
-                <div style={{ color: 'red', marginTop: '20px', padding: '10px', border: '1px solid red', backgroundColor: '#ffe6e6' }}>
+            {uiState === 'ERROR' && error && (
+                <div style={{ color: 'red', marginTop: '20px', padding: '10px', border: '1px solid red', backgroundColor: '#ffe6e6', borderRadius: '5px' }}>
                     <strong>Error: </strong> {error}
                 </div>
             )}
 
             {/* --- Results Section --- */}
-            {result && (
+            {uiState === 'COMPLETED' && result && (
                 <div>
                     <AtsReportDisplay report={result.report} />
 
-                    {/* Download Button (Only shows if a document was requested and successfully generated) */}
+                    {/* Download Button */}
                     {result.documentBase64 && result.extension && (
                         <div style={{ marginTop: '20px', textAlign: 'center' }}>
                             <button 

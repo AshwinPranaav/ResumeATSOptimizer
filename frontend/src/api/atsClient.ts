@@ -21,35 +21,41 @@ export const AtsClient = {
 
     /**
      * Hits Endpoint 2: POST /api/v1/ats/optimize
-     * Sends the file/text and job description to the AI engine via multipart/form-data.
+     * Submits the job and returns the trackingId from the 202 ACCEPTED response.
      */
-    optimizeResume: async (request: OptimizeRequest): Promise<OptimizeResponse> => {
+    submitOptimizationJob: async (request: OptimizeRequest): Promise<string> => {
         const formData = new FormData();
 
-        // Append the file if it exists, otherwise append the raw text
-        if (request.resumeFile) {
-            formData.append('resumeFile', request.resumeFile);
-        } else if (request.resumeText) {
-            formData.append('resumeText', request.resumeText);
-        }
+        if (request.resumeFile) formData.append('resumeFile', request.resumeFile);
+        else if (request.resumeText) formData.append('resumeText', request.resumeText);
 
-        // Append the rest of the metadata
         if (request.jobDescription) formData.append('jobDescription', request.jobDescription);
         formData.append('modelName', request.modelName);
         formData.append('generateDocument', String(request.generateDocument));
         
-        if (request.targetFormat) {
-            formData.append('targetFormat', request.targetFormat);
-        }
+        if (request.targetFormat) formData.append('targetFormat', request.targetFormat);
 
-        // Axios automatically sets the correct 'multipart/form-data' boundary headers 
-        // when you pass a FormData object.
-        const response = await apiClient.post<OptimizeResponse>('/optimize', formData, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-            }
+        // Expecting { trackingId: "uuid..." }
+        const response = await apiClient.post<{ trackingId: string }>('/optimize', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
         });
         
-        return response.data;
+        return response.data.trackingId;
+    },
+
+    /**
+     * Hits Endpoint 3: GET /api/v1/ats/status/{trackingId}
+     * Polls the database to see if the RabbitMQ worker is finished.
+     */
+    checkJobStatus: async (trackingId: string): Promise<{ status: 'PROCESSING' | 'COMPLETED', data?: OptimizeResponse }> => {
+        const response = await apiClient.get(`/status/${trackingId}`);
+        
+        // Spring Boot returns 202 ACCEPTED if the job is still PENDING
+        if (response.status === 202) {
+            return { status: 'PROCESSING' };
+        }
+        
+        // Spring Boot returns 200 OK if the job is COMPLETED
+        return { status: 'COMPLETED', data: response.data };
     }
 };
