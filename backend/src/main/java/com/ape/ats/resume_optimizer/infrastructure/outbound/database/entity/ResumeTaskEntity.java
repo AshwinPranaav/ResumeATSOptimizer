@@ -16,6 +16,9 @@ public class ResumeTaskEntity {
     @Id
     private String trackingId;
     
+    @Column(name = "user_id", nullable = false)
+    private String userId;
+    
     private String status; // PENDING, COMPLETED, FAILED
 
     // We store the Base64 file. (In real production, this would be an S3 URL)
@@ -31,8 +34,9 @@ public class ResumeTaskEntity {
     // Default constructor for JPA
     public ResumeTaskEntity() {}
 
-    public ResumeTaskEntity(String trackingId, String status) {
+    public ResumeTaskEntity(String trackingId, String userId, String status) {
         this.trackingId = trackingId;
+        this.userId = userId;
         this.status = status;
     }
 }

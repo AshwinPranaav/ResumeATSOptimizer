@@ -29,3 +29,8 @@ export interface OptimizeResponse {
     documentBase64: string | null;
     extension: string | null;
 }
+
+export interface TaskSummary {
+    trackingId: string;
+    status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+}

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { LlmModel, OptimizeRequest, OptimizeResponse } from './types';
+import type { LlmModel, OptimizeRequest, OptimizeResponse, TaskSummary } from './types';
 
 // Create an Axios instance pointing to your Spring Boot server
 const apiClient = axios.create({
@@ -57,5 +57,21 @@ export const AtsClient = {
         
         // Spring Boot returns 200 OK if the job is COMPLETED
         return { status: 'COMPLETED', data: response.data };
+    },
+
+    /**
+     * Fetches the history for registered users. 
+     * Will throw a 403 if called by a guest.
+     */
+    getHistory: async (): Promise<TaskSummary[]> => {
+        const response = await apiClient.get<TaskSummary[]>('/history');
+        return response.data;
+    },
+
+    /**
+     * Deletes a specific optimization record permanently.
+     */
+    deleteHistory: async (trackingId: string): Promise<void> => {
+        await apiClient.delete(`/history/${trackingId}`);
     }
 };
